@@ -173,8 +173,6 @@ hits Postgres as before.
      (confirmed list in `docs/STATE.md`, 2026-12-02). Blank `dev_bot_default` = website; `lp` to default a client to the
      landing-page bot. Leave both addresses blank for a client with no bot (WordPress sites, The SKIN Firm).
   3. **Vercel:** set `DEV_BOT_FORWARD=true` and redeploy.
-- **Confirm Dr Tanov's website bot.** The confirmed list has `develop+drtanov-web@` (seen on a real mail), but Dr Tanov
-  was also named among the WordPress sites with no web bot. Say which is true before wiring Dr Tanov's website column.
 - Neon console: leave scale to zero on. A fixed size of 0.25 CU is fine; it does not by itself keep the compute awake.
   Do not add a keep-alive, and do not point the uptime monitor at `/api/health?deep=1`. No other console change.
 - After a quiet night, confirm the compute spent most of it suspended. If the tick JSON says `idleCache: "off"`, the
