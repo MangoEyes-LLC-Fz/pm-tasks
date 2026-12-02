@@ -51,6 +51,67 @@ export function gmail(): gmail_v1.Gmail {
   return _gmail;
 }
 
+/**
+ * A separate Gmail client with the gmail.send scope, for the dev-bot hand-off (1.14). The scope must be granted on the
+ * service account's domain-wide delegation in Google Admin; until it is, send throws 403 and the dispatcher records the
+ * failure (nothing is lost). Kept apart from gmail() so a read never carries send rights it does not need.
+ */
+let _gmailSend: gmail_v1.Gmail | null = null;
+export function gmailSend(): gmail_v1.Gmail {
+  if (_gmailSend) return _gmailSend;
+  const b64 = process.env.GOOGLE_SERVICE_ACCOUNT_B64;
+  if (!b64 || !mailbox()) throw new Error("GMAIL_NOT_CONFIGURED");
+  const creds = JSON.parse(Buffer.from(b64, "base64").toString("utf8")) as { client_email: string; private_key: string };
+  const auth = new google.auth.JWT({
+    email: creds.client_email, key: creds.private_key, subject: mailbox(),
+    scopes: ["https://www.googleapis.com/auth/gmail.send"],
+  });
+  _gmailSend = google.gmail({ version: "v1", auth });
+  return _gmailSend;
+}
+
+/** The From address of the hub's own outgoing mail: an alias of the mailbox (taskhub@), falling back to the first intake address. */
+export const sendFrom = () => (process.env.GMAIL_SEND_FROM || intakeAddress() || mailbox()).trim();
+
+/** A mail is from a Grok dev bot when its local part is "develop" or "develop+<tag>" (the hub never reads those as asks). */
+export const isDevBotAddress = (email: string) => /^develop(\+[^@]*)?@/i.test(email.trim());
+
+/** Base64url without padding, as Gmail's raw field wants. */
+const toBase64Url = (s: Buffer | string) => Buffer.from(s).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** An encoded-word for a header value with non-ASCII characters (RFC 2047). ASCII passes through unchanged. */
+const encHeader = (v: string) => (/[^\x00-\x7F]/.test(v) ? `=?UTF-8?B?${Buffer.from(v, "utf8").toString("base64")}?=` : v);
+
+export interface SentMail { id: string; threadId: string }
+
+/**
+ * Send one plain-text mail as the hub (the dev-bot hand-off, 1.14). The body is sent UTF-8 base64 so the client's own
+ * words survive intact. A custom header marks it as the hub's own, so the copy that lands back in the mailbox (the team
+ * group is on Cc, and the group is an intake address) is skipped by the reader, never read as a fresh ask.
+ */
+export async function sendMail(o: { to: string; cc?: string | null; subject: string; body: string }): Promise<SentMail> {
+  const bodyB64 = Buffer.from(o.body, "utf8").toString("base64").replace(/(.{76})/g, "$1\r\n");
+  const headers = [
+    `From: MangoEyes Task Hub <${sendFrom()}>`,
+    `To: ${o.to}`,
+    o.cc ? `Cc: ${o.cc}` : "",
+    `Subject: ${encHeader(o.subject)}`,
+    `X-TaskHub-DevBot: 1`,
+    `MIME-Version: 1.0`,
+    `Content-Type: text/plain; charset="UTF-8"`,
+    `Content-Transfer-Encoding: base64`,
+  ].filter(Boolean).join("\r\n");
+  const raw = toBase64Url(`${headers}\r\n\r\n${bodyB64}`);
+  const res = await gmailSend().users.messages.send({ userId: "me", requestBody: { raw } });
+  return { id: res.data.id ?? "", threadId: res.data.threadId ?? "" };
+}
+
+/** True when a Gmail thread is one the hub started with a dev bot: its replies (bot's and team's) are not asks. */
+export async function isDevBotThread(threadId: string | null | undefined): Promise<boolean> {
+  if (!threadId) return false;
+  const r = await sql()`select 1 from dev_bot_sends where gmail_thread_id = ${threadId} limit 1`;
+  return r.length > 0;
+}
+
 // ---- parsing ----
 
 const b64url = (s: string) => Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
@@ -290,6 +351,11 @@ export function audioParts(payload: gmail_v1.Schema$MessagePart | undefined): Ar
 /** Turn one mail into a hub Message and run it. Returns a short outcome for the poll report. */
 export async function ingestMail(raw: gmail_v1.Schema$Message): Promise<string> {
   const mail = parseMail(raw);
+  // Dev-bot hand-off loop guard (1.14): the hub's own hand-off mail (the team group on Cc is an intake address, so a
+  // copy lands back here), the bot's reply, and the team's replies on that thread are never read as new asks.
+  if (mail.headers["X-TaskHub-DevBot"] ?? mail.headers["X-Taskhub-Devbot"]) return `${mail.subject.slice(0, 40)} → hub's own dev-bot mail, ignored`;
+  if (isDevBotAddress(mail.fromEmail) || (mail.originalFromEmail && isDevBotAddress(mail.originalFromEmail))) return `${mail.subject.slice(0, 40)} → dev bot reply, ignored`;
+  if (await isDevBotThread(mail.threadId)) return `${mail.subject.slice(0, 40)} → on a dev-bot thread, ignored`;
   const rfcId = mail.headers["Message-ID"] ?? mail.headers["Message-Id"] ?? null;
   if (rfcId) {
     const dup = await sql()`select 1 from messages where channel = 'email' and raw->'gmail'->>'messageId' = ${rfcId} limit 1`;

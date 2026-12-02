@@ -131,6 +131,23 @@ Monday to Friday 11:00 to 22:30 IST, nothing about the schedule changes. Outside
 - Ideas: proven Monday 16 Nov, 10:00 India (`eod_last.ideas`): 25 cards posted, 116 older ideas kept on record, no
   errors, the day recorded. Still to see: no ideas post on Tuesday 17 Nov.
 
+## Watch after the 2026-12-02 dev-bot hand-off (1.14)
+
+Ships dormant; this proves out only once Arun grants the `gmail.send` scope, fills the Config addresses, and sets
+`DEV_BOT_FORWARD=true`. Then, on real traffic (never a test message into a client channel):
+
+- The first website/landing-page task for a wired client sends to the right `develop+…` bot, `clientsuccess.team@` on
+  Cc, and leaves one `📨 Sent to the <client> <surface> dev bot…` line in that message's feed thread. `hub_status.devBot`
+  shows `enabled: true`, the wired clients, and the send under `recent` with the right surface and address.
+- The bot's reply on that thread, and any team reply on it, do **not** appear as new feed asks (the loop guard;
+  `dev_bot_sends.gmail_thread_id` + the `develop+…` sender skip). Confirm in `recent_messages` that nothing from the
+  thread was ingested as an ask.
+- Surface judgement on live wording: an unclear request goes to the website bot (or the client's `dev_bot_default`); a
+  client with a single bot uses it; an explicit website task for a client with only an LP bot leaves a "send by hand"
+  line and sends nothing.
+- Before the scope is granted (if the switch is flipped first by mistake): the thread line says the hub still needs
+  permission to send and the task is left for the team — nothing lost, no crash.
+
 ## Exit criteria for the soak
 
 - Every row in `docs/FEATURES.md` reads Live or Dropped. No row reads Built.

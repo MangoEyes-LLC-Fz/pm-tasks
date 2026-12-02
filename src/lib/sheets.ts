@@ -231,6 +231,9 @@ export async function readConfigTab(): Promise<{ clients: Client[]; errors: stri
       slackTeamId: get("slack_team_id") || null,
       aliases: list(get("aliases")),
       sheetTab: get("sheet_tab") || null,
+      devBotWeb: get("dev_bot_web").toLowerCase() || null,
+      devBotLp: get("dev_bot_lp").toLowerCase() || null,
+      devBotDefault: get("dev_bot_default").toLowerCase() === "lp" ? "lp" : get("dev_bot_default") ? "web" : null,
     });
   }
   return { clients, errors };

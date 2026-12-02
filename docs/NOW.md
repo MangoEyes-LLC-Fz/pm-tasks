@@ -1,6 +1,6 @@
 # Where the hub is today
 
-**Updated 2026-11-16.** This page is the first thing a new session reads: what is live, what
+**Updated 2026-12-02.** This page is the first thing a new session reads: what is live, what
 changed last, what is being watched, what waits on Arun, and how to see the live hub. It is rewritten at the end of
 every working session; the history behind every line is in `docs/STATE.md` (dated decisions) and `git log`.
 
@@ -15,6 +15,27 @@ clientsuccess.team@ in To or Cc), client Slack channels and Google Meet notes; e
 reminder, idea, rule or note; only a task is proposed, as a card in the feed thread addressed to a person, and only
 their tap makes the Pulp card (To Do, assigned) and the PM Overview sheet row; every card on every department board is
 mirrored so Claude can answer about all of them; the 10:00 India post names what each person has to do today.
+
+## What changed on 2026-12-02
+
+**The Grok dev-bot hand-off is built (feature 1.14, `src/lib/devbot.ts`), and ships dormant.** MangoEyes builds each
+client's website and landing pages with that client's own Grok bot, reached by email at `develop+<tag>@mangoeyesagency.com`.
+The team used to copy a client's Slack/email requirement into a thread with the bot by hand, on the bot's scan schedule.
+Now, when a message from a client channel (Slack, email, Chat DM/Drop) produces a **task** that is dev work — department
+`dev`, or the words name a website or a landing page — and the client has a bot wired in Config, the hub emails that bot
+the client's own words verbatim plus the source link, **client-success (`clientsuccess.team@`) on Cc every time**, so the
+bot previews and gets approval on that email thread exactly as today. The send is automatic and does not wait on the feed;
+it leaves one `📨 Sent to the <client> <surface> dev bot…` line in the message's feed thread.
+
+- **Surface (website vs landing page):** explicit words win; else the client's `dev_bot_default` (blank = website); a
+  client with a single bot gets that one when unclear; an explicit surface with no bot is left for the team to send by hand.
+- **No model call** — surface detection is deterministic keywords. Only the Gmail send costs anything.
+- **Loop guard:** the hub's own hand-off mail (the team group is an intake address), the bot's replies (`develop+…`
+  senders) and every reply on a hand-off thread (`dev_bot_sends.gmail_thread_id`) are skipped by the mail reader, so an
+  acknowledgement is never read as a new ask.
+- **It changes nothing on live traffic until Arun does three things** (see "Waiting on Arun"): grant the `gmail.send`
+  scope, fill the Config addresses, set `DEV_BOT_FORWARD=true`. Inert for any client with no bot wired. `hub_status.devBot`
+  shows the switch, the wired clients and the last sends. 249 tests, tsc clean.
 
 ## What changed on 2026-11-16
 
@@ -97,6 +118,13 @@ hits Postgres as before.
 
 ## Being watched (proofs that need real traffic)
 
+- **The dev-bot hand-off (1.14), once Arun turns it on.** The first real website/landing-page task for a wired client
+  should: send to the right `develop+…` bot with `clientsuccess.team@` on Cc, drop a `📨 Sent to…` line in that
+  message's feed thread, and show in `hub_status.devBot.recent`. The bot's reply and any team reply on that thread must
+  **not** appear as new feed asks (the loop guard). An unclear surface should go to the website bot (or the client's
+  `dev_bot_default`); a client with one bot should use it; an explicit website task for a client with only an LP bot
+  should leave a "send by hand" line, not go to the LP bot. If the `gmail.send` scope is not yet granted, the thread line
+  should say the hub still needs permission and the task should be left for the team — nothing lost.
 - After this deploys: a quiet night and a Saturday show Neon suspended for stretches of about ten minutes, not 0.25 CU the whole time. A skipped cron returns `skipped: "quiet"`. Weekday 11:00 to 22:30 IST still polls every minute. The Tuesday 10:00 IST post still appears. A Drop message or reminder inside those hours is not delayed. One sent after 22:30 waits until the next :00, :15, :30 or :45.
 - Checked 16 Nov, 12:30 UTC: every poll current, no queue errors, no stuck messages. Sheet: 16 tabs, no errors.
   Mail: none waiting on a client. Monday's ideas: 25 cards posted, 116 kept on record, no errors; the last thing to
@@ -137,6 +165,16 @@ hits Postgres as before.
 
 ## Waiting on Arun
 
+- **Turn on the dev-bot hand-off (1.14), three steps, in order (details and clicks in `docs/OPS.md`):**
+  1. **Google Admin → Domain-wide delegation** for client id `117215744015492300607`: add the scope
+     `https://www.googleapis.com/auth/gmail.send` to the existing list (keep the others), Authorise. The hub cannot send
+     mail until this is done.
+  2. **Config tab:** add columns `dev_bot_web`, `dev_bot_lp`, `dev_bot_default` and fill the addresses per client
+     (confirmed list in `docs/STATE.md`, 2026-12-02). Blank `dev_bot_default` = website; `lp` to default a client to the
+     landing-page bot. Leave both addresses blank for a client with no bot (WordPress sites, The SKIN Firm).
+  3. **Vercel:** set `DEV_BOT_FORWARD=true` and redeploy.
+- **Confirm Dr Tanov's website bot.** The confirmed list has `develop+drtanov-web@` (seen on a real mail), but Dr Tanov
+  was also named among the WordPress sites with no web bot. Say which is true before wiring Dr Tanov's website column.
 - Neon console: leave scale to zero on. A fixed size of 0.25 CU is fine; it does not by itself keep the compute awake.
   Do not add a keep-alive, and do not point the uptime monitor at `/api/health?deep=1`. No other console change.
 - After a quiet night, confirm the compute spent most of it suspended. If the tick JSON says `idleCache: "off"`, the

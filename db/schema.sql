@@ -271,3 +271,27 @@ create table if not exists client_rules (
 -- 2026-09-30: a team member's write-up of HC MedSpa's own Lead Pipeline process was stored as eight client rules and
 -- printed on every HC card; they were the clinic's process, not instructions to MangoEyes.
 delete from client_rules where message_id = '4e832971-7e83-4b34-84cc-f08108752f01';
+
+-- 2026-12-02: the Grok dev-bot hand-off (docs/FEATURES.md 1.14). Each client's website and landing-page work is built
+-- by its own Grok bot, reached at a develop+<tag>@ address. A dev task picked up from Slack/email/Chat is emailed to the
+-- right bot in real time, the client-success team on Cc, so the bot previews on that thread as it does today.
+alter table clients add column if not exists dev_bot_web text;      -- website bot address, blank when none
+alter table clients add column if not exists dev_bot_lp text;       -- landing-page bot address, blank when none
+alter table clients add column if not exists dev_bot_default text;  -- web | lp: where an unclear dev task goes (blank = web)
+
+-- One row per mail the hub sent to a dev bot. gmail_thread_id lets the mail reader skip the bot's replies and the
+-- team's replies on that thread (so an acknowledgement never comes back as a new ask); also the window for hub_status.
+create table if not exists dev_bot_sends (
+  id              uuid primary key default gen_random_uuid(),
+  client_id       text references clients(id),
+  message_id      uuid references messages(id),
+  surface         text,                     -- web | lp
+  to_addr         text not null,            -- the bot
+  cc_addr         text,                     -- the client-success team
+  gmail_message_id text,
+  gmail_thread_id text,
+  titles          text,                     -- the task title(s), for the record
+  created_at      timestamptz not null default now()
+);
+create index if not exists dev_bot_sends_thread on dev_bot_sends (gmail_thread_id);
+create index if not exists dev_bot_sends_created on dev_bot_sends (created_at desc);

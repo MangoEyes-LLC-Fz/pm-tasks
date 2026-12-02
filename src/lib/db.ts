@@ -59,6 +59,9 @@ type ClientRow = {
   slack_team_id: string | null;
   aliases: string[] | null;
   sheet_tab: string | null;
+  dev_bot_web: string | null;
+  dev_bot_lp: string | null;
+  dev_bot_default: string | null;
 };
 
 function toClient(r: ClientRow): Client {
@@ -70,6 +73,9 @@ function toClient(r: ClientRow): Client {
     slackTeamId: r.slack_team_id,
     aliases: r.aliases ?? [],
     sheetTab: r.sheet_tab,
+    devBotWeb: r.dev_bot_web ?? null,
+    devBotLp: r.dev_bot_lp ?? null,
+    devBotDefault: r.dev_bot_default === "lp" ? "lp" : r.dev_bot_default ? "web" : null,
   };
 }
 
@@ -80,14 +86,16 @@ export async function allClients(): Promise<Client[]> {
 
 export async function upsertClient(c: Client): Promise<void> {
   await sql()`
-    insert into clients (id, name, scope, slack_channels, email_domains, whatsapp_numbers, boards, client_facing_ack, slack_team_id, aliases, sheet_tab)
+    insert into clients (id, name, scope, slack_channels, email_domains, whatsapp_numbers, boards, client_facing_ack, slack_team_id, aliases, sheet_tab, dev_bot_web, dev_bot_lp, dev_bot_default)
     values (${c.id}, ${c.name}, ${c.scope}, ${c.slackChannels}, ${c.emailDomains}, ${c.whatsappNumbers},
-            ${JSON.stringify(c.boards)}::jsonb, ${c.clientFacingAck}, ${c.slackTeamId ?? null}, ${c.aliases ?? []}, ${c.sheetTab ?? null})
+            ${JSON.stringify(c.boards)}::jsonb, ${c.clientFacingAck}, ${c.slackTeamId ?? null}, ${c.aliases ?? []}, ${c.sheetTab ?? null},
+            ${c.devBotWeb ?? null}, ${c.devBotLp ?? null}, ${c.devBotDefault ?? null})
     on conflict (id) do update set
       name = excluded.name, scope = excluded.scope, slack_channels = excluded.slack_channels,
       email_domains = excluded.email_domains, whatsapp_numbers = excluded.whatsapp_numbers,
       boards = excluded.boards, client_facing_ack = excluded.client_facing_ack,
-      slack_team_id = excluded.slack_team_id, aliases = excluded.aliases, sheet_tab = excluded.sheet_tab, updated_at = now()`;
+      slack_team_id = excluded.slack_team_id, aliases = excluded.aliases, sheet_tab = excluded.sheet_tab,
+      dev_bot_web = excluded.dev_bot_web, dev_bot_lp = excluded.dev_bot_lp, dev_bot_default = excluded.dev_bot_default, updated_at = now()`;
 }
 
 // ---- queue ----

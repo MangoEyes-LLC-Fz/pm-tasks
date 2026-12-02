@@ -38,6 +38,12 @@ export interface Client {
   slackTeamId?: string | null;
   aliases?: string[];
   sheetTab?: string | null;
+  /** The Grok dev bot for this client's main website (`develop+<tag>@…`), blank when none is wired. */
+  devBotWeb?: string | null;
+  /** The Grok dev bot for this client's landing pages (`develop+<tag>@…`), blank when none is wired. */
+  devBotLp?: string | null;
+  /** Which bot an unclear dev task goes to when the client has both: "web" (the default) or "lp". */
+  devBotDefault?: "web" | "lp" | null;
 }
 
 export interface RequestTypeRule {

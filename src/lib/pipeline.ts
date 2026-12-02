@@ -10,6 +10,7 @@ import type { Message, Client } from "./types";
 import { postThreadFollowupComment } from "./slack";
 import { postReview, postText, postFeed, wordsLine, reviewMode, followupLine, feedHeadline, followupHeadline, messageThreadKey, suggestedClientOf, feedThreadKeyOf, inSharedThread, sourceLabel, senderUserOf, DEPT, threadUrl, type WaitingOn } from "./review";
 import { postProposal } from "./proposal";
+import { dispatchDevBot } from "./devbot";
 import { reminderFromMessage, senderName } from "./reminders";
 import { whenLabel, workingDaysFrom } from "./when";
 import type { AskKindT } from "./llm/extract";
@@ -417,6 +418,10 @@ async function processStored(m: Message, messageId: string, hash: string, noiseV
   // when this client has a hand-made card from the last few days (match.ts).
   try { const { queueAskMatch } = await import("./match"); await queueAskMatch(m.clientId, proposals.map((p) => p.requestId)); }
   catch (e) { console.error("match: queue failed", (e as Error).message); }
+  // Dev-bot hand-off (1.14): a website/landing-page task for a client with a Grok bot is emailed to that bot in real
+  // time, the client-success team on Cc, so it previews on the email thread as today. Inert unless DEV_BOT_FORWARD is on
+  // and the client has a bot wired; never throws into the pipeline.
+  await dispatchDevBot({ client, message: m, text: latestPart(m.text), messageId, proposals, threadKey });
   return { messageId, outcome: "review", requestIds };
 }
 
